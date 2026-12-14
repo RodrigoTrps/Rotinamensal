@@ -117,6 +117,9 @@ header{flex-wrap:wrap}
 .mesada p{width:100%;margin:0}
 .din{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
 .linha{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+.tabs.dias{gap:4px}
+.tabs.dias .tab{flex:1;min-width:0;padding:10px 0;font-size:13px}
+.tabs.dias small{display:block;font-size:10px}
 </style>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#6ec1ff"><link rel="icon" type="image/svg+xml" href="foca.svg"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 </head>
@@ -197,36 +200,42 @@ if(done.date!==today())done={date:today(),ids:[]};
 if(EM[cfg.mascote])cfg.mascote=EM[cfg.mascote];
 var REV='2026-10-20';if(load('rotina_rev','')!==REV){tasks=DEFAULT.slice();save(KT,tasks);save('rotina_rev',REV)}
 var WDEF=[{id:'w1',time:'09:30',text:'Acordar e arrumar a cama'},{id:'w2',time:'10:00',text:'Tomar café da manhã'},{id:'w3',time:'10:30',text:'Escovar os dentes'},{id:'w4',time:'11:00',text:'Brincar e tempo livre'},{id:'w5',time:'12:30',text:'Almoçar'},{id:'w6',time:'14:00',text:'Organizar o quarto'},{id:'w7',time:'15:00',text:'Tempo livre'},{id:'w8',time:'18:00',text:'Tomar banho'},{id:'w9',time:'19:30',text:'Jantar'},{id:'w10',time:'20:45',text:'Escovar os dentes'},{id:'w11',time:'21:30',text:'Hora de dormir'}];
-var KTS='rotina_tarefas_v2',KTF='rotina_tarefas_fds',TL={sem:tasks,fds:load(KTF,WDEF)},mode='sem',wkMsg=0;
-function todayMode(){var d=new Date().getDay();return d===0||d===6?'fds':'sem'}
-function swm(m){TL[mode]=tasks;mode=m;KT=m==='fds'?KTF:KTS;tasks=TL[m];render()}
-function tl(){return mode===todayMode()?tasks:TL[todayMode()]}
-if(todayMode()==='fds'){mode='fds';KT=KTF;tasks=TL.fds}
+var KDIAS='rotina_tarefas_dias',D=load(KDIAS,null),wkMsg=0;
+function clona(l){return JSON.parse(JSON.stringify(l))}
+if(!D){var fim=load('rotina_tarefas_fds',WDEF);D=[];for(var k=0;k<7;k++)D[k]=clona(k===0||k===6?fim:tasks);save(KDIAS,D)}
+var DN=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'],mode=new Date().getDay(),seen=today();tasks=D[mode];
+function todayMode(){return new Date().getDay()}
+function swm(m){mode=m;tasks=D[m];render()}
+function tl(){return D[todayMode()]}
+function saveT(){D[mode]=tasks;save(KDIAS,D)}
+function copiar(){if(confirm('Copiar a rotina de '+DN[mode]+' para todos os dias? As rotinas dos outros dias serão substituídas.')){for(var k=0;k<7;k++)D[k]=clona(tasks);tasks=D[mode];save(KDIAS,D);render()}}
+
 function addm(h,m){var x=Math.min(1439,+h.slice(0,2)*60+ +h.slice(3,5)+m);return ('0'+Math.floor(x/60)).slice(-2)+':'+('0'+x%60).slice(-2)}
 function endOf(l,i){var t=l[i];if(t.end&&t.end>t.time)return t.end;for(var j=i+1;j<l.length;j++)if(l[j].time>t.time)return l[j].time;return addm(t.time,30)}
-function tabs(){return '<div class="tabs"><button class="tab'+(mode==='sem'?' on':'')+'" onclick="swm(\'sem\')">🎒 Dias de Semana</button><button class="tab'+(mode==='fds'?' on':'')+'" onclick="swm(\'fds\')">🎈 Fim de Semana</button></div>'}
+function tabs(){return '<div class="tabs dias">'+[1,2,3,4,5,6,0].map(function(d){return '<button class="tab'+(mode===d?' on':'')+'" onclick="swm('+d+')" aria-label="'+DN[d]+'">'+DN[d].slice(0,3)+(d===todayMode()?'<small>hoje</small>':'')+'</button>'}).join('')+'</div>'}
 function sorted(){return tasks.slice().sort(function(a,b){return a.time<b.time?-1:a.time>b.time?1:0})}
 function period(t){return t<'12:00'?'Manhã ☀️':t<'18:00'?'Tarde 🌤️':'Noite 🌙'}
-function toggle(id){if(done.date!==today())done={date:today(),ids:[]};var i=done.ids.indexOf(id);done.ok=done.ok||{};if(i<0){done.ids.push(id);if(done.ok[id]===undefined&&mode===todayMode())done.ok[id]=noPrazo(id)}else done.ids.splice(i,1);react=i<0;save(KD,done);render();react=0;check()}
+function toggle(id){if(mode!==todayMode())return;if(done.date!==today())done={date:today(),ids:[]};var i=done.ids.indexOf(id);done.ok=done.ok||{};if(i<0){done.ids.push(id);if(done.ok[id]===undefined&&mode===todayMode())done.ok[id]=noPrazo(id)}else done.ids.splice(i,1);react=i<0;save(KD,done);render();react=0;check()}
 function render(){
+if(seen!==today()){seen=today();mode=todayMode();tasks=D[mode]}
 document.documentElement.style.setProperty('--acc',cfg.cor);theme();
 if(done.date!==today())done={date:today(),ids:[]};
 var app=document.getElementById('app');rec();
 if(view==='pin')return renderPin(app);if(view==='pais')return renderPais(app);if(view==='premios')return renderPremios(app);
 if(editing)return renderEdit(app);
-var list=sorted(),n=list.filter(function(t){return done.ids.indexOf(t.id)>=0}).length,tot=list.length;
+var list=sorted(),n=list.filter(function(t){return mode===todayMode()&&done.ids.indexOf(t.id)>=0}).length,tot=list.length;
 var h=new Date().getHours(),g=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
 var nome=cfg.nome?', '+esc(cfg.nome):'';
 var A=ANIM[cfg.mascote]||ANIM.foca,all=tot&&n===tot,fala=A.s+'! '+(all?'Parabéns'+nome+'! 🎉':n===0?'Vamos lá'+nome+'!':n/tot<.5?'Muito bem, continue!':'Falta pouquinho!');
 var html='<header>'+mascot(cfg.mascote,76,all?'dance':react?'pop':'idle')+'<div class="hd"><h1>'+g+nome+'!</h1><div class="sub">'+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+'</div><div class="say">'+fala+'</div></div><div class="acts"><button class="fab gold" onclick="gP()" aria-label="'+(mes()?'Mesada':'Prêmios')+'"><span>'+(mes()?'💰':'🏆')+'</span><small>'+(mes()?'Mesada':'Prêmios')+'</small></button><button class="fab" onclick="editing=true;render()" aria-label="Editar"><span>✏️</span><small>Editar</small></button></div></header>'+tabs()+(mode===todayMode()?'':'<div class="sub" style="margin:8px 2px 0">Esta não é a rotina de hoje 🙂</div>');
 if(mes())html+=mesCard();
-html+='<div class="bar"><i style="width:'+(tot?n/tot*100:0)+'%"></i></div><div class="prog">'+n+' de '+tot+' tarefas feitas</div>';
+html+='<div class="bar"><i style="width:'+(tot?n/tot*100:0)+'%"></i></div><div class="prog">'+(mode===todayMode()?n+' de '+tot+' tarefas feitas':'Rotina de '+DN[mode]+'. Só dá para marcar as tarefas de hoje.')+'</div>';
 if(tot&&n===tot)html+='<div class="win">🎉 Você fez tudo hoje!</div>';
 var cur='',now=nowHM();
 list.forEach(function(t,i){
 var p=period(t.time);
 if(p!==cur){cur=p;html+='<h2>'+p+'</h2>'}
-var d=done.ids.indexOf(t.id)>=0,en=endOf(list,i),isT=mode===todayMode(),act=isT&&!d&&t.time<=now&&now<en,late=isT&&!d&&en<=now;
+var isT=mode===todayMode(),d=isT&&done.ids.indexOf(t.id)>=0,en=endOf(list,i),act=isT&&!d&&t.time<=now&&now<en,late=isT&&!d&&en<=now;
 html+='<button class="task'+(d?' done':'')+(act?' now':'')+(late?' due':'')+'" onclick="toggle(\''+t.id+'\')"><span class="box">'+(d?A.c:'')+'</span><span><span class="time">'+t.time+' – '+en+(late?' · ⌛ ainda não feita':'')+(mes()&&isT&&conta(new Date())&&(late||(d&&done.ok&&done.ok[t.id]===false))?' · vale '+M.gAtr+'%':'')+'</span><span class="t">'+esc(t.text)+'</span>'+(act?'<span class="badge">⏰ Hora de fazer!</span>':'')+'</span></button>';
 });
 if(!tot)html+='<p class="sub">Nenhuma tarefa ainda. Toque em ✏️ para adicionar.</p>';
@@ -243,14 +252,14 @@ html+='</div></div><h2>Tarefas</h2>'+tabs()+'<div class="sub" style="margin:6px 
 sorted().forEach(function(t){
 html+='<div class="row"><input type="time" value="'+t.time+'" onchange="upd(\''+t.id+'\',\'time\',this.value)" aria-label="Início"><span class="sub">até</span><input type="time" value="'+(t.end||'')+'" onchange="upd(\''+t.id+'\',\'end\',this.value)" aria-label="Fim (opcional)"><button onclick="del(\''+t.id+'\')" aria-label="Apagar">🗑️</button><input type="text" class="tx" value="'+esc(t.text)+'" onchange="upd(\''+t.id+'\',\'text\',this.value)"></div>';
 });
-html+='<button class="ghost" style="width:100%" onclick="add()">➕ Nova tarefa</button><button class="ghost" style="width:100%;margin-top:8px" onclick="gPin()">🔒 Recompensa (pais)</button><button class="main-btn" onclick="editing=false;render()">Pronto</button><button class="link" onclick="reset()">Voltar à rotina inicial</button>';
+html+='<button class="ghost" style="width:100%" onclick="add()">➕ Nova tarefa</button><button class="ghost" style="width:100%;margin-top:8px" onclick="copiar()">📋 Copiar este dia para todos os dias</button><button class="ghost" style="width:100%;margin-top:8px" onclick="gPin()">🔒 Recompensa (pais)</button><button class="main-btn" onclick="editing=false;render()">Pronto</button><button class="link" onclick="reset()">Voltar à rotina inicial</button>';
 app.innerHTML=html;
 }
 function setc(k,v){cfg[k]=v;save(KC,cfg);render()}
-function upd(id,k,v){tasks.forEach(function(t){if(t.id===id)t[k]=v});save(KT,tasks);if(k==='time')render()}
-function del(id){tasks=tasks.filter(function(t){return t.id!==id});save(KT,tasks);render()}
-function add(){tasks.push({id:'n'+Date.now(),time:nowHM(),text:'Nova tarefa'});save(KT,tasks);render()}
-function reset(){if(confirm('Voltar para a rotina inicial desta aba? Suas mudanças nas tarefas dela serão perdidas.')){tasks=(mode==='fds'?WDEF:DEFAULT).slice();save(KT,tasks);render()}}
+function upd(id,k,v){tasks.forEach(function(t){if(t.id===id)t[k]=v});saveT();if(k==='time')render()}
+function del(id){tasks=tasks.filter(function(t){return t.id!==id});saveT();render()}
+function add(){tasks.push({id:'n'+Date.now(),time:nowHM(),text:'Nova tarefa'});saveT();render()}
+function reset(){if(confirm('Voltar para a rotina inicial deste dia? Suas mudanças nas tarefas dela serão perdidas.')){tasks=clona(mode===0||mode===6?WDEF:DEFAULT);saveT();render()}}
 var KM='rotina_metas',KH='rotina_hist',KS='rotina_celeb';
 var M=load(KM,{pin:'',dModo:'todas',dMin:5,sModo:'dias',sDias:5,sPct:80,mModo:'semanas',mSem:3,mPct:75,pD:'',pS:'',pM:'',som:false});
 ['gModo:premios','gVal:0','gFds:false','gAtr:50'].forEach(function(x){var p=x.split(':');if(M[p[0]]===undefined)M[p[0]]=p[0]==='gModo'?p[1]:p[0]==='gFds'?false:+p[1]});
